@@ -19,6 +19,14 @@ class TestQuantileJax:
         q = calculate_quantile(scores, alpha=0.1)
         assert isinstance(q, float)
 
+    def test_jax_too_few_scores_returns_inf(self) -> None:
+        scores = jnp.asarray([0.1, 0.2, 0.3, 0.4, 0.5])
+        # alpha=0.1 -> rank ceil(6 * 0.9) = 6 > n = 5: no finite threshold has 90% coverage.
+        assert calculate_quantile(scores, alpha=0.1) == float("inf")
+        assert jax.jit(calculate_quantile)(scores, 0.1) == jnp.inf
+        # n = 9: rank 9 = n, so the highest score is still valid.
+        assert calculate_quantile(jnp.arange(1.0, 10.0), alpha=0.1) == pytest.approx(9.0)
+
     def test_jax_alpha_out_of_range_raises(self) -> None:
         with pytest.raises(ValueError, match="alpha must be in"):
             calculate_quantile(jnp.asarray([0.1, 0.2]), alpha=1.5)

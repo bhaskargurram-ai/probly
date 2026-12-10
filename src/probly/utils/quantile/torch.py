@@ -21,8 +21,11 @@ def _torch_compute_quantile_score(scores: torch.Tensor, alpha: float) -> float:
             msg = "scores array is empty"
             raise ValueError(msg)
 
-        q_level = torch.ceil(torch.tensor((n + 1) * (1 - alpha))) / n
-        q_level = torch.minimum(q_level, torch.tensor(1.0))  # ensure within [0, 1]
+        rank = np.ceil((n + 1) * (1 - alpha))
+        if rank > n:
+            # Too few calibration scores for this alpha: only an unbounded threshold covers.
+            return float("inf")
+        q_level = torch.tensor(float(rank) / n)
 
         # Inverted CDF / right-continuous step quantile
         # PyTorch does not support "inverted_cdf" method; "nearest" is the most precise available approximation.

@@ -20,12 +20,14 @@ def _jax_compute_quantile_score(scores: jnp.ndarray, alpha: float) -> float | jn
         msg = "scores array is empty"
         raise ValueError(msg)
 
-    q_level = jnp.ceil((n + 1) * (1 - alpha)) / n
-    q_level = jnp.minimum(q_level, 1.0)  # ensure within [0, 1]
+    rank = jnp.ceil((n + 1) * (1 - alpha))
+    q_level = jnp.minimum(rank / n, 1.0)
 
     # Inverted CDF / right-continuous step quantile
     # JAX does not support "inverted_cdf" method; "nearest" is the most precise available approximation.
     result = jnp.quantile(scores, q_level, method="nearest")
+    # Too few calibration scores for this alpha: only an unbounded threshold covers.
+    result = jnp.where(rank > n, jnp.inf, result)
     # Preserve the eager Python-scalar API without concretizing traced results.
     return result if isinstance(result, Tracer) else float(result)
 

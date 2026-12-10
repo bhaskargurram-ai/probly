@@ -25,6 +25,17 @@ class TestQuantileTorch:
         q = calculate_quantile(scores, alpha=0.1)
         assert isinstance(q, float)
 
+    def test_torch_too_few_scores_returns_inf(self) -> None:
+        torch = _torch()
+        from probly.utils.quantile import calculate_quantile  # noqa: PLC0415
+
+        scores = torch.tensor([0.1, 0.2, 0.3, 0.4, 0.5], dtype=torch.float32)
+        # alpha=0.1 -> rank ceil(6 * 0.9) = 6 > n = 5: no finite threshold has 90% coverage.
+        assert calculate_quantile(scores, alpha=0.1) == float("inf")
+        # n = 9: rank 9 = n, so the highest score is still valid.
+        scores = torch.arange(1, 10, dtype=torch.float32)
+        assert calculate_quantile(scores, alpha=0.1) == pytest.approx(9.0)
+
     def test_torch_alpha_out_of_range_raises(self) -> None:
         torch = _torch()
         from probly.utils.quantile import calculate_quantile  # noqa: PLC0415

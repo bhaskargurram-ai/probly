@@ -29,7 +29,8 @@ def numpy_calculate_quantile(scores: np.ndarray, alpha: float) -> float:
         alpha: Significance level (target coverage is 1-alpha).
 
     Returns:
-        The (1-alpha)-quantile of the scores.
+        The ceil((n+1)(1-alpha))-th smallest score, the finite-sample corrected (1-alpha)-quantile. When this rank
+        exceeds n, no finite threshold has the target coverage and ``inf`` is returned.
     """
     if not 0 <= alpha <= 1:
         msg = f"alpha must be in [0, 1], got {alpha}"
@@ -40,8 +41,11 @@ def numpy_calculate_quantile(scores: np.ndarray, alpha: float) -> float:
         msg = "scores array is empty"
         raise ValueError(msg)
 
-    q_level = np.ceil((n + 1) * (1 - alpha)) / n
-    q_level = min(q_level, 1.0)  # ensure within [0, 1]
+    rank = np.ceil((n + 1) * (1 - alpha))
+    if rank > n:
+        # Too few calibration scores for this alpha: only an unbounded threshold covers.
+        return float(np.inf)
+    q_level = rank / n
 
     # Inverted CDF / right-continuous step quantile
     return float(np.quantile(scores, q_level, method="inverted_cdf"))
