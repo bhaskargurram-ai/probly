@@ -2,8 +2,8 @@
 
 Covers torch and jax dispatch parity with the numpy implementation, label
 shape validation, zero-dim rejection, the categorical-distribution and
-sample adapters (both torch and array variants), and the unsupported-type
-fallback path.
+sample adapters (both torch and array variants), the unsupported-type
+fallback path, and reference values for the regularization penalty.
 """
 
 from __future__ import annotations
@@ -156,3 +156,64 @@ class TestRAPSFallbacks:
         sample = NumpySample(array=np.array([[0.2, 0.5, 0.3]]), sample_axis=0)
         out = _raps_score_dispatch(sample, randomized=False, lambda_reg=0.0, k_reg=0)
         assert np.isfinite(out).all()
+
+
+# Non-randomized RAPS scores for lambda = 0.2, as (k_reg, scores of all labels, scores of the true labels).
+# The values were produced by running the official implementation of Angelopoulos et al. (2021),
+# https://github.com/aangelopoulos/conformal_classification (conformal.py at commit 881eba9), on RAPS_PROBS:
+# ``penalties = np.zeros((1, 4)); penalties[:, k_reg:] += 0.2`` as in ``ConformalModel.__init__``,
+# ``cumsum + np.cumsum(penalties, axis=1)`` as in ``gcq`` for all labels, and ``giq`` with its uniform draw fixed
+# to one for the true labels. This is the cumulative sorted probability plus ``lambda * max(0, rank - k_reg)``
+# with the rank counted from one (Algorithm 2 of the paper).
+RAPS_PROBS = np.array([[0.05, 0.50, 0.15, 0.30], [0.35, 0.10, 0.30, 0.25]])
+RAPS_LABELS = np.array([2, 1])
+RAPS_LAMBDA = 0.2
+RAPS_REFERENCE = [
+    (0, [[1.80, 0.70, 1.55, 1.20], [0.55, 1.80, 1.05, 1.50]], [1.55, 1.80]),
+    (1, [[1.60, 0.50, 1.35, 1.00], [0.35, 1.60, 0.85, 1.30]], [1.35, 1.60]),
+    (2, [[1.40, 0.50, 1.15, 0.80], [0.35, 1.40, 0.65, 1.10]], [1.15, 1.40]),
+    (3, [[1.20, 0.50, 0.95, 0.80], [0.35, 1.20, 0.65, 0.90]], [0.95, 1.20]),
+    (4, [[1.00, 0.50, 0.95, 0.80], [0.35, 1.00, 0.65, 0.90]], [0.95, 1.00]),
+    (5, [[1.00, 0.50, 0.95, 0.80], [0.35, 1.00, 0.65, 0.90]], [0.95, 1.00]),
+]
+
+
+@pytest.mark.parametrize(("k_reg", "expected_all", "expected_true"), RAPS_REFERENCE)
+class TestRAPSPenalty:
+    """The penalty starts with the label at rank ``k_reg + 1`` in every backend."""
+
+    def test_numpy_matches_reference(
+        self, k_reg: int, expected_all: list[list[float]], expected_true: list[float]
+    ) -> None:
+        from probly.conformal_scores.raps._common import numpy_compute_raps_score  # noqa: PLC0415
+
+        scores = numpy_compute_raps_score(RAPS_PROBS, randomized=False, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        np.testing.assert_allclose(scores, expected_all)
+        true_scores = numpy_compute_raps_score(
+            RAPS_PROBS, RAPS_LABELS, randomized=False, lambda_reg=RAPS_LAMBDA, k_reg=k_reg
+        )
+        np.testing.assert_allclose(true_scores, expected_true)
+
+    def test_torch_matches_reference(
+        self, k_reg: int, expected_all: list[list[float]], expected_true: list[float]
+    ) -> None:
+        torch = _torch()
+        from probly.conformal_scores.raps._common import _raps_score_dispatch as dispatch  # noqa: PLC0415
+
+        probs = torch.tensor(RAPS_PROBS)
+        scores = dispatch(probs, randomized=False, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        np.testing.assert_allclose(scores.numpy(), expected_all, atol=1e-6)
+        true_scores = dispatch(probs, torch.tensor(RAPS_LABELS), randomized=False, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        np.testing.assert_allclose(true_scores.numpy(), expected_true, atol=1e-6)
+
+    def test_jax_matches_reference(
+        self, k_reg: int, expected_all: list[list[float]], expected_true: list[float]
+    ) -> None:
+        _, jnp = _jax_modules()
+        from probly.conformal_scores.raps._common import _raps_score_dispatch as dispatch  # noqa: PLC0415
+
+        probs = jnp.asarray(RAPS_PROBS)
+        scores = dispatch(probs, randomized=False, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        np.testing.assert_allclose(np.asarray(scores), expected_all, atol=1e-6)
+        true_scores = dispatch(probs, jnp.asarray(RAPS_LABELS), randomized=False, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        np.testing.assert_allclose(np.asarray(true_scores), expected_true, atol=1e-6)

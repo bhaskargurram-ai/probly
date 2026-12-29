@@ -52,9 +52,9 @@ def numpy_compute_raps_score(
         u = np.random.default_rng().uniform(low=0, high=1, size=probs_np.shape)
         cumsum_probs -= srt_probs * u
 
-    # apply regularization: penalize large sets
+    # apply regularization: penalize every label beyond the k_reg most likely ones
     ranks = np.arange(1, n_classes + 1, dtype=probs_np.dtype).reshape((1,) * (probs_np.ndim - 1) + (n_classes,))
-    penalty = lambda_reg * np.maximum(0, ranks - k_reg - 1)
+    penalty = lambda_reg * np.maximum(0, ranks - k_reg)
 
     reg_cumsum = cumsum_probs + penalty
 
@@ -113,7 +113,14 @@ def _(
 
 @dataclass(frozen=True, slots=True)
 class RAPSScore:
-    """Configurable RAPS nonconformity-score callable."""
+    """Configurable RAPS nonconformity-score callable.
+
+    The score of a label is the cumulative probability of all labels that are at least as likely, plus the penalty
+    ``lambda_reg * max(0, rank - k_reg)``, where ``rank`` is the position of the label in the descending probability
+    order, starting at one :cite:`angelopoulosGentleIntroduction2021`. The ``k_reg`` most likely labels are thus not
+    penalized. With ``randomized=True``, a uniformly distributed fraction of the label's own probability is
+    subtracted.
+    """
 
     randomized: bool = True
     lambda_reg: float = 0.1

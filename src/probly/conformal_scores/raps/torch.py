@@ -40,10 +40,10 @@ def torch_compute_raps_score(
         u = torch.rand_like(probs_torch)
         cumsum_probs -= srt_probs * u
 
-    # regularization penalty
+    # regularization penalty for every label beyond the k_reg most likely ones
     ranks = torch.arange(1, n_classes + 1, device=probs_torch.device, dtype=probs_torch.dtype)
     ranks = ranks.view((1,) * (probs_torch.ndim - 1) + (-1,))
-    penalty = lambda_reg * torch.clamp(ranks - k_reg - 1, min=0)
+    penalty = lambda_reg * torch.clamp(ranks - k_reg, min=0)
 
     reg_cumsum = cumsum_probs + penalty
 

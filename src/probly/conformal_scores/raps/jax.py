@@ -40,9 +40,9 @@ def _(
         u = jax.random.uniform(jax.random.PRNGKey(42), shape=probs_jnp.shape)
         cumsum_probs -= srt_probs * u
 
-    # regularization penalty
+    # regularization penalty for every label beyond the k_reg most likely ones
     ranks = jnp.arange(1, n_classes + 1, dtype=probs_jnp.dtype).reshape((1,) * (probs_jnp.ndim - 1) + (n_classes,))
-    penalty = lambda_reg * jnp.maximum(jnp.array(0.0, dtype=probs_jnp.dtype), ranks - k_reg - 1)
+    penalty = lambda_reg * jnp.maximum(jnp.array(0.0, dtype=probs_jnp.dtype), ranks - k_reg)
 
     reg_cumsum = cumsum_probs + penalty
 
