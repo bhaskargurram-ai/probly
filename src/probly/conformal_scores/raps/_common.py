@@ -117,7 +117,7 @@ class RAPSScore:
 
     The score of a label is the cumulative probability of all labels that are at least as likely, plus the penalty
     ``lambda_reg * max(0, rank - k_reg)``, where ``rank`` is the position of the label in the descending probability
-    order, starting at one :cite:`angelopoulosGentleIntroduction2021`. The ``k_reg`` most likely labels are thus not
+    order, starting at one :cite:`angelopoulosUncertaintySets2021`. The ``k_reg`` most likely labels are thus not
     penalized. With ``randomized=True``, a uniformly distributed fraction of the label's own probability is
     subtracted.
     """
