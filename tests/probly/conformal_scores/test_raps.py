@@ -159,8 +159,9 @@ class TestRAPSFallbacks:
 
 
 # Non-randomized RAPS scores for lambda = 0.2, as (k_reg, scores of all labels, scores of the true labels).
-# The values were produced by running the official implementation of Angelopoulos et al. (2021),
-# https://github.com/aangelopoulos/conformal_classification (conformal.py at commit 881eba9), on RAPS_PROBS:
+# The values were produced by running the official implementation of the RAPS paper (Angelopoulos, Bates, Malik
+# and Jordan, ICLR 2021), https://github.com/aangelopoulos/conformal_classification (conformal.py at commit
+# 881eba9), on RAPS_PROBS:
 # ``penalties = np.zeros((1, 4)); penalties[:, k_reg:] += 0.2`` as in ``ConformalModel.__init__``,
 # ``cumsum + np.cumsum(penalties, axis=1)`` as in ``gcq`` for all labels, and ``giq`` with its uniform draw fixed
 # to one for the true labels. This is the cumulative sorted probability plus ``lambda * max(0, rank - k_reg)``
@@ -217,3 +218,35 @@ class TestRAPSPenalty:
         np.testing.assert_allclose(np.asarray(scores), expected_all, atol=1e-6)
         true_scores = dispatch(probs, jnp.asarray(RAPS_LABELS), randomized=False, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
         np.testing.assert_allclose(np.asarray(true_scores), expected_true, atol=1e-6)
+
+
+def _assert_randomized_within_reference(scores: np.ndarray, expected_all: list[list[float]]) -> None:
+    """Assert that randomized scores lie between the reference minus the label's probability and the reference."""
+    upper = np.asarray(expected_all)
+    assert np.all(scores <= upper + 1e-6)
+    assert np.all(scores >= upper - RAPS_PROBS - 1e-6)
+
+
+@pytest.mark.parametrize(("k_reg", "expected_all"), [(k_reg, scores) for k_reg, scores, _ in RAPS_REFERENCE])
+class TestRAPSRandomized:
+    """Randomization subtracts a fraction of the label's own probability and leaves the penalty unchanged."""
+
+    def test_numpy_within_reference(self, k_reg: int, expected_all: list[list[float]]) -> None:
+        from probly.conformal_scores.raps._common import numpy_compute_raps_score  # noqa: PLC0415
+
+        scores = numpy_compute_raps_score(RAPS_PROBS, randomized=True, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        _assert_randomized_within_reference(scores, expected_all)
+
+    def test_torch_within_reference(self, k_reg: int, expected_all: list[list[float]]) -> None:
+        torch = _torch()
+        from probly.conformal_scores.raps._common import _raps_score_dispatch as dispatch  # noqa: PLC0415
+
+        scores = dispatch(torch.tensor(RAPS_PROBS), randomized=True, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        _assert_randomized_within_reference(scores.numpy(), expected_all)
+
+    def test_jax_within_reference(self, k_reg: int, expected_all: list[list[float]]) -> None:
+        _, jnp = _jax_modules()
+        from probly.conformal_scores.raps._common import _raps_score_dispatch as dispatch  # noqa: PLC0415
+
+        scores = dispatch(jnp.asarray(RAPS_PROBS), randomized=True, lambda_reg=RAPS_LAMBDA, k_reg=k_reg)
+        _assert_randomized_within_reference(np.asarray(scores), expected_all)
